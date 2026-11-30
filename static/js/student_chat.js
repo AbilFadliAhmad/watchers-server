@@ -5,8 +5,8 @@ const CHAT_ICONS = {
   send: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`,
   search: `<svg class="w-3.5 h-3.5 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
   back: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>`,
-  checkDoubleRead: `<svg class="w-3.5 h-3.5 text-sky-300 inline-block ml-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>`,
-  checkDoubleSent: `<svg class="w-3.5 h-3.5 text-blue-100/70 inline-block ml-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>`
+  checkDoubleRead: `<svg class="w-4 h-4 text-emerald-400 inline-block ml-1 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>`,
+  checkDoubleSent: `<svg class="w-4 h-4 text-slate-300/75 inline-block ml-1 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>`,
 };
 
 let waChatState = {
@@ -97,9 +97,9 @@ function initWhatsAppChatWidget() {
 
         <form id="wa-send-form" class="px-5 py-3 bg-gray-950 border-t border-gray-800 flex items-center gap-2.5">
           <input type="text" id="wa-message-input" placeholder="Ketik pesan balasan..." autocomplete="off"
-            class="flex-1 min-w-0 bg-gray-900 border border-gray-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-xl px-4 py-2.5 text-xs text-gray-100 placeholder-gray-500 outline-none transition" />
+            class="flex-1 min-w-0 bg-gray-900 border border-gray-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-600/20 rounded-xl px-4 py-2.5 text-xs text-gray-100 placeholder-gray-500 outline-none transition" />
           <button type="submit" id="wa-send-submit-btn"
-            class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0 cursor-pointer">
+            class="px-4 py-2.5 rounded-xl bg-blue-600/20 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0 cursor-pointer">
             ${CHAT_ICONS.send}
           </button>
         </form>
@@ -394,7 +394,7 @@ function buildWaBubbleHtml(msg) {
     const readTick = Number(msg.is_read) === 1 ? CHAT_ICONS.checkDoubleRead : CHAT_ICONS.checkDoubleSent;
     return `
       <div class="flex justify-end">
-        <div class="max-w-[78%] bg-blue-600 text-white rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow">
+        <div class="max-w-[78%] bg-blue-600/20 text-white rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow">
           <p class="text-xs leading-relaxed break-words">${safeText}</p>
           <div class="text-[10px] text-blue-100/80 text-right mt-1 flex items-center justify-end">
             <span>${timeStr}</span>
@@ -602,8 +602,8 @@ socket.on("chat_messages_read", (data) => {
   if (!cid || waChatState.activeClientId !== cid) return;
 
   const dom = initWhatsAppChatWidget();
-  dom.messagesContainer.querySelectorAll("svg.text-blue-100\\/70").forEach((svgEl) => {
-    svgEl.classList.remove("text-blue-100/70");
-    svgEl.classList.add("text-sky-300");
+  dom.messagesContainer.querySelectorAll("svg.text-slate-300\\/75").forEach((svgEl) => {
+    svgEl.classList.remove("text-slate-300/75");
+    svgEl.classList.add("text-emerald-400");
   });
 });
