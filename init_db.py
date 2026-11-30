@@ -207,6 +207,12 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_chat_client_created
         ON chat_messages (client_id, id DESC)
     """)
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_chat_unread
+        ON chat_messages (client_id, sender_role)
+        WHERE is_read = 0;
+    """)
     
     conn.commit()
     conn.close()

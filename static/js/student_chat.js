@@ -1,11 +1,12 @@
 const CHAT_ICONS = {
-  chat: `<svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+  // Ikon messages-square (identik dengan lucide="messages-square" pada tombol Obrolan)
+  chat: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4c0-1.1.9-2 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>`,
   close: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
   send: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`,
   search: `<svg class="w-3.5 h-3.5 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
   back: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>`,
   checkDoubleRead: `<svg class="w-3.5 h-3.5 text-sky-300 inline-block ml-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>`,
-  checkDoubleSent: `<svg class="w-3.5 h-3.5 text-cyan-100/70 inline-block ml-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>`
+  checkDoubleSent: `<svg class="w-3.5 h-3.5 text-blue-100/70 inline-block ml-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>`
 };
 
 let waChatState = {
@@ -14,16 +15,10 @@ let waChatState = {
   searchKeyword: "",
   isLoadingOverview: false,
   overviewLoaded: false,
-  contacts: [], // [{ id, name, lastMessage, lastSenderName, lastTime, unreadCount, lastActivityTs }]
+  contacts: [], // [{ id, name, lastMessage, lastSenderName, lastTime, hasUnread, lastActivityTs }]
 };
 
 let waChatDom = null;
-
-function formatUnreadBadgeText(count) {
-  const num = Number(count || 0);
-  if (num <= 0) return "";
-  return num >= 10 ? "9+" : String(num);
-}
 
 function initWhatsAppChatWidget() {
   if (waChatDom) return waChatDom;
@@ -35,92 +30,93 @@ function initWhatsAppChatWidget() {
     lastMessage: "Memuat percakapan...",
     lastSenderName: "",
     lastTime: "",
-    unreadCount: 0,
+    hasUnread: false,
     lastActivityTs: initialClients.length - idx,
   }));
 
-  const fab = document.createElement("button");
-  fab.id = "floating-wa-chat-btn";
-  fab.type = "button";
-  fab.title = "Buka Chat Siswa";
-  fab.className = "fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-2xl shadow-emerald-950/70 flex items-center justify-center transition-all cursor-pointer border border-emerald-400/30";
-  fab.innerHTML = `
-    ${CHAT_ICONS.chat}
-    <span id="floating-chat-total-badge" class="hidden absolute -top-1 -right-1 min-w-[22px] h-[22px] px-1.5 rounded-full bg-rose-500 border-2 border-gray-950 text-[11px] font-bold text-white flex items-center justify-center">0</span>
-  `;
-  fab.onclick = toggleFloatingChatDrawer;
-  document.body.appendChild(fab);
-
   const panel = document.createElement("div");
   panel.id = "floating-wa-chat-panel";
-  panel.className = "hidden fixed bottom-24 right-5 z-50 w-[370px] max-w-[calc(100vw-2.5rem)] h-[540px] max-h-[calc(100vh-7.5rem)] bg-gray-900 border border-gray-800 rounded-2xl shadow-2xl overflow-hidden flex-col";
+  panel.className = "fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4";
 
   panel.innerHTML = `
-    <!-- VIEW 1: DAFTAR KONTAK CLIENT (WHATSAPP LIST) -->
-    <div id="wa-contact-list-view" class="flex flex-col h-full">
-      <div class="px-4 py-3.5 bg-gray-950 border-b border-gray-800 flex items-center justify-between">
-        <div>
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-            Pesan & Laporan Siswa
-          </h3>
-          <p class="text-[11px] text-gray-400">Pilih PC siswa untuk membaca atau membalas</p>
-        </div>
-        <button type="button" id="btn-close-wa-panel" class="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition">
-          ${CHAT_ICONS.close}
-        </button>
-      </div>
-
-      <!-- Search Bar Hostname -->
-      <div class="p-2.5 bg-gray-950/60 border-b border-gray-800">
-        <div class="flex items-center gap-2 bg-gray-900 border border-gray-800 focus-within:border-emerald-500 rounded-xl px-3 py-2 transition">
-          ${CHAT_ICONS.search}
-          <input type="text" id="wa-search-client-input" placeholder="Cari hostname atau nama siswa..." autocomplete="off"
-            class="w-full bg-transparent text-xs text-gray-100 placeholder-gray-500 focus:outline-none" />
-        </div>
-      </div>
-
-      <!-- List Kontak -->
-      <div id="wa-contacts-container" class="flex-1 overflow-y-auto divide-y divide-gray-800/60 bg-gray-900"></div>
-    </div>
-
-    <!-- VIEW 2: RUANG OBROLAN (ROOM CHAT) -->
-    <div id="wa-chat-room-view" class="hidden flex-col h-full">
-      <div class="px-3.5 py-3 bg-gray-950 border-b border-gray-800 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <button type="button" id="btn-back-wa-contacts" class="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white transition shrink-0" title="Kembali ke Daftar PC">
-            ${CHAT_ICONS.back}
+    <div class="w-full max-w-3xl bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[85vh] max-h-[85vh]">
+      <!-- VIEW 1: DAFTAR KONTAK CLIENT -->
+      <div id="wa-contact-list-view" class="flex flex-col h-full">
+        <div class="px-5 py-4 bg-gray-950 border-b border-gray-800 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="p-2 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 shrink-0">
+              ${CHAT_ICONS.chat}
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+                Pesan & Laporan Siswa
+              </h3>
+              <p class="text-[11px] text-gray-400 truncate">Pilih PC siswa untuk membaca atau membalas</p>
+            </div>
+          </div>
+          <button type="button" id="btn-close-wa-panel" class="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition">
+            ${CHAT_ICONS.close}
           </button>
-          <div id="wa-room-avatar" class="w-8 h-8 rounded-full bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-center font-bold text-xs uppercase shrink-0">
-            PC
-          </div>
-          <div class="min-w-0">
-            <h4 id="wa-room-student-name" class="text-xs font-bold text-white truncate">Nama Siswa</h4>
-            <p id="wa-room-hostname-sub" class="text-[10px] text-gray-400 font-mono truncate">HOSTNAME</p>
+        </div>
+
+        <!-- Search Bar Hostname -->
+        <div class="px-5 py-2.5 bg-gray-900 border-b border-gray-800">
+          <div class="flex items-center gap-2 bg-gray-950 border border-gray-800 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/30 rounded-lg px-3 py-1.5 transition">
+            ${CHAT_ICONS.search}
+            <input type="text" id="wa-search-client-input" placeholder="Cari hostname atau nama siswa..." autocomplete="off"
+              class="w-full bg-transparent text-xs text-gray-200 placeholder-gray-600 focus:outline-none" />
           </div>
         </div>
-        <button type="button" id="btn-close-wa-room" class="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition shrink-0">
-          ${CHAT_ICONS.close}
-        </button>
+
+        <!-- List Kontak -->
+        <div id="wa-contacts-container" class="flex-1 overflow-y-auto divide-y divide-gray-800/70 bg-gray-900"></div>
       </div>
 
-      <div id="wa-messages-container" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-gray-900"></div>
+      <!-- VIEW 2: RUANG OBROLAN (ROOM CHAT) -->
+      <div id="wa-chat-room-view" class="hidden flex-col h-full">
+        <div class="px-5 py-4 bg-gray-950 border-b border-gray-800 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <button type="button" id="btn-back-wa-contacts" class="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white transition shrink-0" title="Kembali ke Daftar PC">
+              ${CHAT_ICONS.back}
+            </button>
+            <div id="wa-room-avatar" class="w-9 h-9 rounded-full bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center font-bold text-xs uppercase shrink-0">
+              PC
+            </div>
+            <div class="min-w-0">
+              <h4 id="wa-room-student-name" class="text-sm font-bold text-white truncate">Nama Siswa</h4>
+              <p id="wa-room-hostname-sub" class="text-[11px] text-gray-400 font-mono truncate">HOSTNAME</p>
+            </div>
+          </div>
+          <button type="button" id="btn-close-wa-room" class="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition shrink-0">
+            ${CHAT_ICONS.close}
+          </button>
+        </div>
 
-      <form id="wa-send-form" class="p-3 bg-gray-950 border-t border-gray-800 flex items-center gap-2">
-        <input type="text" id="wa-message-input" placeholder="Ketik pesan balasan..." autocomplete="off"
-          class="flex-1 min-w-0 bg-gray-900 border border-gray-800 focus:border-emerald-500 rounded-xl px-3.5 py-2 text-xs text-gray-100 placeholder-gray-500 outline-none transition" />
-        <button type="submit" id="wa-send-submit-btn"
-          class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0 cursor-pointer">
-          ${CHAT_ICONS.send}
-        </button>
-      </form>
+        <div id="wa-messages-container" class="flex-1 overflow-y-auto p-5 space-y-3 bg-gray-900"></div>
+
+        <form id="wa-send-form" class="px-5 py-3 bg-gray-950 border-t border-gray-800 flex items-center gap-2.5">
+          <input type="text" id="wa-message-input" placeholder="Ketik pesan balasan..." autocomplete="off"
+            class="flex-1 min-w-0 bg-gray-900 border border-gray-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-xl px-4 py-2.5 text-xs text-gray-100 placeholder-gray-500 outline-none transition" />
+          <button type="submit" id="wa-send-submit-btn"
+            class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0 cursor-pointer">
+            ${CHAT_ICONS.send}
+          </button>
+        </form>
+      </div>
     </div>
   `;
+
+  panel.addEventListener("click", (e) => {
+    if (e.target === panel) {
+      closeFloatingChatDrawer();
+    }
+  });
 
   document.body.appendChild(panel);
 
   waChatDom = {
-    fab,
+    fab: document.getElementById("floating-wa-chat-btn"),
     totalBadge: document.getElementById("floating-chat-total-badge"),
     panel,
     listView: document.getElementById("wa-contact-list-view"),
@@ -180,38 +176,59 @@ function formatWaTime(ts) {
   return ts.length >= 16 ? ts.slice(11, 16) : ts;
 }
 
-function getOrCreateContact(clientId, fallbackName = "") {
+function isRowUnread(row) {
+  return (
+    row &&
+    row.sender_role === "student" &&
+    (row.is_read === null || row.is_read === undefined || Number(row.is_read) === 0)
+  );
+}
+
+function getOrCreateContact(clientId, fallbackPcName = "") {
   const idStr = String(clientId);
   let contact = waChatState.contacts.find((c) => c.id === idStr);
   if (!contact) {
     contact = {
       id: idStr,
-      name: fallbackName || `PC-${idStr}`,
+      name: fallbackPcName || `PC-${idStr}`,
       lastMessage: "Belum ada riwayat pesan",
       lastSenderName: "",
       lastTime: "",
-      unreadCount: 0,
+      hasUnread: false,
       lastActivityTs: Date.now(),
     };
     waChatState.contacts.unshift(contact);
-  } else if (fallbackName && !contact.lastSenderName) {
-    contact.lastSenderName = fallbackName;
+  } else if (fallbackPcName && contact.name.startsWith("PC-")) {
+    contact.name = fallbackPcName;
   }
   return contact;
 }
 
 function updateGlobalUnreadBadge() {
   const dom = initWhatsAppChatWidget();
-  const totalUnread = waChatState.contacts.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
-  if (totalUnread > 0) {
-    dom.totalBadge.textContent = formatUnreadBadgeText(totalUnread);
-    dom.totalBadge.classList.remove("hidden");
-  } else {
-    dom.totalBadge.classList.add("hidden");
+  const hasAnyUnread = waChatState.contacts.some((c) => Boolean(c.hasUnread));
+
+  let badgeEl = dom.totalBadge || document.getElementById("floating-chat-total-badge");
+  const fabBtn = dom.fab || document.getElementById("floating-wa-chat-btn");
+
+  if (!badgeEl && fabBtn) {
+    fabBtn.classList.add("relative");
+    badgeEl = document.createElement("span");
+    badgeEl.id = "floating-chat-total-badge";
+    badgeEl.className = "hidden absolute top-2.5 right-2.5 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-gray-900 animate-pulse";
+    fabBtn.appendChild(badgeEl);
+    dom.totalBadge = badgeEl;
+  }
+
+  if (badgeEl) {
+    if (hasAnyUnread) {
+      badgeEl.classList.remove("hidden");
+    } else {
+      badgeEl.classList.add("hidden");
+    }
   }
 }
 
-// Ambil 10 pesan terakhir per client & hitung is_read kosong/false dari server
 function fetchChatOverviewFromServer(showLoadingSpinner = true) {
   const dom = initWhatsAppChatWidget();
   if (waChatState.isLoadingOverview) return;
@@ -220,7 +237,7 @@ function fetchChatOverviewFromServer(showLoadingSpinner = true) {
   if (showLoadingSpinner && waChatState.isOpen && !waChatState.activeClientId) {
     dom.contactsContainer.innerHTML = `
       <div class="flex flex-col items-center justify-center h-full py-16 text-gray-400 gap-2.5">
-        <div class="w-6 h-6 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin"></div>
+        <div class="w-6 h-6 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></div>
         <span class="text-xs">Sinkronisasi pesan dari server...</span>
       </div>
     `;
@@ -248,24 +265,25 @@ function fetchChatOverviewFromServer(showLoadingSpinner = true) {
         contact.lastMessage =
           row.sender_role === "admin" ? `Anda: ${row.message}` : row.message;
         contact.lastTime = formatWaTime(row.created_at);
-        // Hitungan is_read kosong/false dari 10 pesan terakhir (maks 10 -> badge "9+")
-        contact.unreadCount = Number(row.unread_in_last_10 || 0);
+        contact.hasUnread = isRowUnread(row);
         contact.lastActivityTs = baseTs - index * 1000;
         overviewMap.delete(contact.id);
       } else if (!contact.lastTime) {
         contact.lastMessage = "Belum ada riwayat pesan";
-        contact.unreadCount = 0;
+        contact.hasUnread = false;
         contact.lastActivityTs = waChatState.contacts.length - defaultIdx;
       }
     });
 
-    // Jika ada client_id baru dari server yang belum ada di list lokal
     overviewMap.forEach(({ row, index }, cid) => {
-      const contact = getOrCreateContact(cid, row.sender_role === "student" ? row.sender_name : "");
+      const contact = getOrCreateContact(cid);
+      if (row.sender_role === "student" && row.sender_name) {
+        contact.lastSenderName = row.sender_name;
+      }
       contact.lastMessage =
         row.sender_role === "admin" ? `Anda: ${row.message}` : row.message;
       contact.lastTime = formatWaTime(row.created_at);
-      contact.unreadCount = Number(row.unread_in_last_10 || 0);
+      contact.hasUnread = isRowUnread(row);
       contact.lastActivityTs = baseTs - index * 1000;
     });
 
@@ -306,16 +324,15 @@ function renderContactList() {
           ? `${c.lastSenderName} (${c.name})`
           : c.name;
       const initial = escapeWaHtml((c.lastSenderName || c.name).slice(0, 2));
-      const badgeLabel = formatUnreadBadgeText(c.unreadCount);
-      const unreadHtml = badgeLabel
-        ? `<span class="px-1.5 py-0.5 min-w-[22px] text-center rounded-full bg-emerald-500 text-gray-950 font-bold text-[10px] shrink-0">${badgeLabel}</span>`
+      const unreadDotHtml = c.hasUnread
+        ? `<span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" title="Pesan belum dibaca"></span>`
         : "";
 
       return `
         <button type="button" data-wa-client-id="${escapeWaHtml(c.id)}"
-          class="w-full px-4 py-3 flex items-center gap-3 text-left hover:bg-gray-800/70 transition cursor-pointer">
+          class="w-full px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-blue-950/30 transition cursor-pointer">
           <div class="relative shrink-0">
-            <div class="w-10 h-10 rounded-full bg-gray-800 border border-gray-700 text-indigo-300 flex items-center justify-center font-bold text-xs uppercase">
+            <div class="w-10 h-10 rounded-full bg-blue-600/20 border border-blue-500/30 text-blue-300 flex items-center justify-center font-bold text-xs uppercase">
               ${initial}
             </div>
             <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-gray-900 ${isOnline ? "bg-emerald-400" : "bg-rose-500"}"></span>
@@ -323,11 +340,11 @@ function renderContactList() {
           <div class="flex-1 min-w-0">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-bold text-gray-100 truncate">${escapeWaHtml(displayName)}</span>
-              <span class="text-[10px] ${c.unreadCount > 0 ? "text-emerald-400 font-semibold" : "text-gray-500"} shrink-0">${escapeWaHtml(c.lastTime)}</span>
+              <span class="text-[10px] ${c.hasUnread ? "text-rose-400 font-semibold" : "text-gray-500"} shrink-0">${escapeWaHtml(c.lastTime)}</span>
             </div>
             <div class="flex items-center justify-between gap-2 mt-0.5">
-              <p class="text-[11px] ${c.unreadCount > 0 ? "text-gray-200 font-medium" : "text-gray-400"} truncate">${escapeWaHtml(c.lastMessage)}</p>
-              ${unreadHtml}
+              <p class="text-[11px] ${c.hasUnread ? "text-gray-100 font-semibold" : "text-gray-400"} truncate">${escapeWaHtml(c.lastMessage)}</p>
+              ${unreadDotHtml}
             </div>
           </div>
         </button>
@@ -343,7 +360,6 @@ function toggleFloatingChatDrawer() {
     dom.panel.classList.remove("hidden");
     dom.panel.classList.add("flex");
     if (!waChatState.activeClientId) {
-      // Tampilkan loading & ambil data awal dari server setiap kali laci chat dibuka
       fetchChatOverviewFromServer(true);
       dom.searchInput.focus();
     }
@@ -378,9 +394,9 @@ function buildWaBubbleHtml(msg) {
     const readTick = Number(msg.is_read) === 1 ? CHAT_ICONS.checkDoubleRead : CHAT_ICONS.checkDoubleSent;
     return `
       <div class="flex justify-end">
-        <div class="max-w-[82%] bg-emerald-700 text-white rounded-2xl rounded-br-sm px-3.5 py-2 shadow">
+        <div class="max-w-[78%] bg-blue-600 text-white rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow">
           <p class="text-xs leading-relaxed break-words">${safeText}</p>
-          <div class="text-[10px] text-emerald-100/80 text-right mt-1 flex items-center justify-end">
+          <div class="text-[10px] text-blue-100/80 text-right mt-1 flex items-center justify-end">
             <span>${timeStr}</span>
             ${readTick}
           </div>
@@ -392,8 +408,8 @@ function buildWaBubbleHtml(msg) {
   const safeSender = escapeWaHtml(msg.sender_name || "Siswa");
   return `
     <div class="flex justify-start">
-      <div class="max-w-[82%] bg-gray-800 border border-gray-700 text-gray-100 rounded-2xl rounded-bl-sm px-3.5 py-2 shadow">
-        <div class="text-[10px] font-semibold text-emerald-400 mb-0.5">${safeSender}</div>
+      <div class="max-w-[78%] bg-gray-800 border border-gray-700 text-gray-100 rounded-2xl rounded-bl-sm px-3.5 py-2.5 shadow">
+        <div class="text-[10px] font-semibold text-blue-400 mb-0.5">${safeSender}</div>
         <p class="text-xs leading-relaxed break-words">${safeText}</p>
         <div class="text-[10px] text-gray-400 text-right mt-1">${timeStr}</div>
       </div>
@@ -401,14 +417,24 @@ function buildWaBubbleHtml(msg) {
   `;
 }
 
-function openChatRoom(clientId) {
+function leaveChatRoom() {
+  if (waChatState.activeClientId) {
+    socket.emit("leave_chat_room", { client_id: waChatState.activeClientId });
+    waChatState.activeClientId = null;
+  }
+}
+
+function openChatRoom(clientId, fallbackPcName = "") {
   const dom = initWhatsAppChatWidget();
-  const contact = getOrCreateContact(clientId);
+  const contact = getOrCreateContact(clientId, fallbackPcName);
 
   waChatState.isOpen = true;
   waChatState.activeClientId = String(clientId);
-  contact.unreadCount = 0;
+  contact.hasUnread = false;
   updateGlobalUnreadBadge();
+
+  // Daftarkan admin ini sebagai penonton aktif room clientId di server
+  socket.emit("enter_chat_room", { client_id: String(clientId) });
 
   const headerName = contact.lastSenderName || contact.name;
   dom.roomStudentName.textContent = headerName;
@@ -424,7 +450,7 @@ function openChatRoom(clientId) {
 
   dom.messagesContainer.innerHTML = `
     <div class="flex flex-col items-center justify-center h-full text-gray-400 gap-2">
-      <div class="w-5 h-5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin"></div>
+      <div class="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></div>
       <span class="text-xs">Memuat percakapan...</span>
     </div>
   `;
@@ -458,6 +484,12 @@ function openChatRoom(clientId) {
   });
 }
 
+// Handler langsung untuk tombol "Buka Obrolan" di dropdown More Action pada setiap kartu PC
+window.openChatModal = function (clientId, clientName) {
+  document.querySelectorAll(".dropdown-menu").forEach((menu) => menu.classList.add("hidden"));
+  openChatRoom(clientId, clientName);
+};
+
 function sendWaAdminReply() {
   const dom = initWhatsAppChatWidget();
   const text = dom.messageInput.value.trim();
@@ -485,7 +517,9 @@ function sendWaAdminReply() {
         const contact = getOrCreateContact(targetClientId);
         contact.lastMessage = `Anda: ${msg.message}`;
         contact.lastTime = formatWaTime(msg.created_at) || new Date().toTimeString().slice(0, 5);
+        contact.hasUnread = false;
         contact.lastActivityTs = Date.now();
+        updateGlobalUnreadBadge();
 
         if (waChatState.activeClientId === targetClientId) {
           if (dom.messagesContainer.querySelector(".text-gray-500")) {
@@ -508,7 +542,7 @@ socket.on("new_student_chat", (msg) => {
 
   const dom = initWhatsAppChatWidget();
   const cid = String(msg.client_id);
-  const contact = getOrCreateContact(cid, msg.sender_name || "");
+  const contact = getOrCreateContact(cid);
 
   if (msg.sender_role === "student" && msg.sender_name) {
     contact.lastSenderName = msg.sender_name;
@@ -520,13 +554,15 @@ socket.on("new_student_chat", (msg) => {
   const isViewingThisRoom = waChatState.isOpen && waChatState.activeClientId === cid;
 
   if (isViewingThisRoom) {
-    if (msg.sender_role === "student" && msg.sender_name) {
-      dom.roomStudentName.textContent = msg.sender_name;
-      dom.roomAvatar.textContent = msg.sender_name.slice(0, 2).toUpperCase();
-      socket.emit("request_chat_history", { client_id: cid, role: "admin" });
-    }
+    contact.hasUnread = false;
+    updateGlobalUnreadBadge();
 
     if (msg.sender_role === "student") {
+      if (msg.sender_name) {
+        dom.roomStudentName.textContent = msg.sender_name;
+        dom.roomAvatar.textContent = msg.sender_name.slice(0, 2).toUpperCase();
+      }
+      // Langsung tempelkan DOM gelembung baru tanpa memanggil request_chat_history
       if (dom.messagesContainer.querySelector(".text-gray-500")) {
         dom.messagesContainer.innerHTML = "";
       }
@@ -534,8 +570,7 @@ socket.on("new_student_chat", (msg) => {
       dom.messagesContainer.scrollTop = dom.messagesContainer.scrollHeight;
     }
   } else if (msg.sender_role === "student") {
-    // Maksimal penghitungan dari 10 pesan terakhir (jika 10 semua belum terbaca -> 9+)
-    contact.unreadCount = Math.min(10, (contact.unreadCount || 0) + 1);
+    contact.hasUnread = true;
     updateGlobalUnreadBadge();
     if (waChatState.isOpen && !waChatState.activeClientId) {
       renderContactList();
@@ -550,9 +585,9 @@ socket.on("new_student_chat", (msg) => {
         stopOnFocus: true,
         onClick: () => openChatRoom(cid),
         style: {
-          background: "#064e3b",
-          color: "#ecfdf5",
-          border: "1px solid #10b981",
+          background: "#172554",
+          color: "#eff6ff",
+          border: "1px solid #3b82f6",
           borderRadius: "0.75rem",
           fontSize: "0.8125rem",
           cursor: "pointer"
@@ -567,8 +602,8 @@ socket.on("chat_messages_read", (data) => {
   if (!cid || waChatState.activeClientId !== cid) return;
 
   const dom = initWhatsAppChatWidget();
-  dom.messagesContainer.querySelectorAll("svg.text-cyan-100\\/70").forEach((svgEl) => {
-    svgEl.classList.remove("text-cyan-100/70");
+  dom.messagesContainer.querySelectorAll("svg.text-blue-100\\/70").forEach((svgEl) => {
+    svgEl.classList.remove("text-blue-100/70");
     svgEl.classList.add("text-sky-300");
   });
 });

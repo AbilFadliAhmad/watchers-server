@@ -60,6 +60,8 @@ print(f"[*] STREAM_CONFIG dimuat dari DB: {STREAM_CONFIG}")
 # In-memory State Management
 # Format: { device_id: {"sid": str, "hostname": str, "telemetry": dict, "mode": str} }
 connected_students = {}
+# Format: { "sid_admin": "client_id_siswa" }
+active_admin_chat_rooms: dict[str, str] = {}
 teacher_sids = set()
 active_focus_viewers = {}
 
@@ -180,18 +182,17 @@ async def on_register_teacher(sid, data):
     await sio.save_session(sid, {"room": room_name, "role": role})
     teacher_sids.add(sid)
 
-@sio.on("register_student") # type: ignore
+@sio.on("register_student")  # type: ignore
 async def on_register_student(sid, data):
+    print(f"[DEBUG] Menerima register_student dari SID={sid} data={data.get('hostname')}", flush=True)
     hostname = data.get("hostname", "Unknown-PC")
-    device_id = data.get("device_id", hostname) # Fallback ke hostname jika device_id kosong
+    device_id = data.get("device_id", hostname)
     diagnostics = data.get("diagnostics")
 
-    # 2. Registrasi / Upsert ke Database SQLite Server & Ambil Status Lock
     device_status = upsert_client_and_diagnostics(device_id, hostname, diagnostics)
     name = device_status.get("name", hostname)
     student_room = name.split("-")[0].lower()
 
-    # 3. Simpan informasi PC Siswa ke in-memory state
     connected_students[device_id] = {
         "sid": sid,
         "name": name,
@@ -202,26 +203,23 @@ async def on_register_student(sid, data):
     }
 
     target_rooms = ["all", student_room]
-
-    # sio enter parameter kedua harus berupa string tunggal tapi sio emit roomnya bisa banyak array jadi saya sederhanakan saja menjadi menggunakan cara pertama agar lebih ringas
     for room in target_rooms:
         await sio.enter_room(sid, room)
-        await sio.emit('student_conencted', name, room=room)
+        await sio.emit("student_conencted", name, room=room)
 
-    # PERBAIKAN: Kirimkan konfigurasi stream terbaru langsung ke PC Siswa saat baru connect
     await sio.emit("update_config", STREAM_CONFIG, to=sid)
 
-    # 5. SINKRONISASI OTOMATIS: Jika di server terdeteksi TERKUNCI, kunci PC seketika
     if device_status["is_locked"]:
-        print(f"[!] Client {hostname} ({device_id}) terdeteksi TERKUNCI di database server. Mengirim perintah lock...", flush=True)
         await sio.emit(
             "command",
             {
                 "action": "lock",
                 "message": device_status["message"],
             },
-            to=sid
+            to=sid,
         )
+
+    return {"ok": True}
 
 @sio.on("student_frame")  # type: ignore
 async def on_student_frame(sid, data):
@@ -270,9 +268,28 @@ async def on_directory_audit_response(sid, data):
         data["sid"] = sid
     await sio.emit("directory_audit_result", data, room='admins')
 
-@sio.on("student_chat_message") # type: ignore
+
+@sio.on("enter_chat_room")  # type: ignore
+async def on_enter_chat_room(sid, data):
+    """Mendaftarkan admin ke dalam room siswa saat room dibuka."""
+    client_id = str((data or {}).get("client_id") or "").strip()
+    if client_id:
+        active_admin_chat_rooms[sid] = client_id
+
+
+@sio.on("leave_chat_room")  # type: ignore
+async def on_leave_chat_room(sid, data=None):
+    """Menghapus admin dari room siswa saat kembali ke daftar kontak atau menutup widget."""
+    active_admin_chat_rooms.pop(sid, None)
+
+
+# Pastikan juga di dalam @sio.on("disconnect") Anda menambahkan:
+# active_admin_chat_rooms.pop(sid, None)
+
+
+@sio.on("student_chat_message")  # type: ignore
 async def on_student_chat_message(sid, data):
-    """Menerima laporan/pesan SMS dari PC siswa -> simpan ke server -> teruskan ke admin."""
+    """Menerima pesan siswa -> cek apakah ada admin di room ini -> simpan & teruskan."""
     client_id = (data.get("device_id") or "").strip()
     hostname = (data.get("hostname") or "Siswa").strip()
     text = (data.get("message") or "").strip()
@@ -280,25 +297,26 @@ async def on_student_chat_message(sid, data):
     if not client_id or not text:
         return {"ok": False}
 
+    # Jika ada minimal 1 admin yang sedang membuka room client_id ini, langsung tandai terbaca (1)
+    is_admin_viewing = client_id in active_admin_chat_rooms.values()
+
     saved = await asyncio.to_thread(
         save_chat_message,
         client_id=client_id,
         sender_role="student",
         sender_name=hostname,
         message=text,
-        is_read=0,
+        is_read=1 if is_admin_viewing else 0,
     )
     saved["sid"] = sid
 
-    # Broadcast ke seluruh admin/guru yang sedang membuka dashboard
     await sio.emit("new_student_chat", saved, room="admins")
-    # Konfirmasi balik ke agent siswa agar status pesan berubah menjadi terkirim
     return {"ok": True, "message_data": saved}
 
 
-@sio.on("admin_chat_reply") # type: ignore
+@sio.on("admin_chat_reply")  # type: ignore
 async def on_admin_chat_reply(sid, data):
-    """Menerima balasan dari dashboard admin -> simpan ke server -> kirim ke PC siswa."""
+    """Balasan admin disimpan dengan is_read=0 (belum dibaca siswa) sampai siswa membukanya."""
     client_id = (data.get("client_id") or "").strip()
     admin_name = (data.get("admin_name") or "Guru / Admin").strip()
     text = (data.get("message") or "").strip()
@@ -312,41 +330,67 @@ async def on_admin_chat_reply(sid, data):
         sender_role="admin",
         sender_name=admin_name,
         message=text,
-        is_read=1,
+        is_read=0,  # Jangan otomatis is_read=1; tunggu siswa membacanya
     )
 
     target_sid = connected_students.get(client_id, {}).get("sid")
     if target_sid:
         await sio.emit("chat_reply", saved, to=target_sid)
 
-    # 2. Sinkronkan juga ke tab admin lain jika ada lebih dari satu guru login
     await sio.emit("new_student_chat", saved, room="admins")
     return {"ok": True, "message_data": saved}
 
 
-@sio.on("request_chat_history") # type: ignore
+@sio.on("mark_student_read")  # type: ignore
+async def on_mark_student_read(sid, data):
+    """Dipanggil agent siswa ketika jendela chat siswa terbuka dan pesan guru tampil di layar."""
+    client_id = (data.get("device_id") or data.get("client_id") or "").strip()
+    if not client_id:
+        return {"ok": False}
+
+    def _mark():
+        conn = sqlite3.connect("watchers.db")
+        cur = conn.cursor()
+        try:
+            cur.execute(
+                "UPDATE chat_messages SET is_read = 1 WHERE client_id = ? AND sender_role = 'admin' AND is_read = 0",
+                (client_id,),
+            )
+            conn.commit()
+            return cur.rowcount
+        finally:
+            cur.close()
+            conn.close()
+
+    updated = await asyncio.to_thread(_mark)
+    if updated > 0:
+        await sio.emit("chat_messages_read", {"client_id": client_id}, room="admins")
+    return {"ok": True, "updated": updated}
+
+@sio.on("request_chat_history")  # type: ignore
 async def on_request_chat_history(sid, data):
     client_id = (data.get("client_id") or data.get("device_id") or "").strip()
     requester = (data.get("role") or "admin").strip()
     if not client_id:
         return {"ok": False, "messages": []}
 
-    def _fetch_and_mark():
-        conn = sqlite3.connect('watchers.db')
+    # Pastikan admin terdaftar sebagai penonton aktif room ini
+    if requester == "admin":
+        active_admin_chat_rooms[sid] = client_id
+
+    def _fetch_history():
+        conn = sqlite3.connect("watchers.db")
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         try:
+            # Hanya admin yang otomatis menandai pesan siswa terbaca saat membuka room;
+            # untuk siswa, status baca pesan admin ditangani eksklusif oleh 'mark_student_read'
             if requester == "admin":
                 cur.execute(
                     "UPDATE chat_messages SET is_read = 1 WHERE client_id = ? AND sender_role = 'student' AND is_read = 0",
                     (client_id,),
                 )
-            else:
-                cur.execute(
-                    "UPDATE chat_messages SET is_read = 1 WHERE client_id = ? AND sender_role = 'admin' AND is_read = 0",
-                    (client_id,),
-                )
-            conn.commit()
+                conn.commit()
 
             cur.execute(
                 """
@@ -365,23 +409,19 @@ async def on_request_chat_history(sid, data):
             cur.close()
             conn.close()
 
-    history = await asyncio.to_thread(_fetch_and_mark)
-
-    if requester == "student":
-        await sio.emit("chat_messages_read", {"client_id": client_id}, room="admins")
-
+    history = await asyncio.to_thread(_fetch_history)
     return {"ok": True, "client_id": client_id, "messages": history}
 
-@sio.on("get_chat_overview") # type: ignore
+@sio.on("get_chat_overview")  # type: ignore
 async def on_get_chat_overview(sid, data=None):
-    """Mengambil 10 pesan terakhir per client_id dan menghitung is_read kosong/false pada 10 pesan tersebut."""
+    """Mengambil 1 pesan terakhir per client_id beserta status is_read."""
     def _query_overview():
         conn = sqlite3.connect('watchers.db')
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         try:
             cur.execute("""
-                WITH recent_10 AS (
+                WITH latest_msg AS (
                     SELECT
                         id,
                         client_id,
@@ -397,23 +437,16 @@ async def on_get_chat_overview(sid, data=None):
                     FROM chat_messages
                 )
                 SELECT
-                    r.client_id,
-                    r.id AS last_id,
-                    r.sender_role,
-                    r.sender_name,
-                    r.message,
-                    r.created_at,
-                    (
-                        SELECT COUNT(*)
-                        FROM recent_10 sub
-                        WHERE sub.client_id = r.client_id
-                          AND sub.rn <= 10
-                          AND sub.sender_role = 'student'
-                          AND (sub.is_read IS NULL OR sub.is_read = 0)
-                    ) AS unread_in_last_10
-                FROM recent_10 r
-                WHERE r.rn = 1
-                ORDER BY r.id DESC
+                    client_id,
+                    id AS last_id,
+                    sender_role,
+                    sender_name,
+                    message,
+                    is_read,
+                    created_at
+                FROM latest_msg
+                WHERE rn = 1
+                ORDER BY id DESC
             """)
             return [dict(r) for r in cur.fetchall()]
         finally:
