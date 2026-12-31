@@ -59,6 +59,16 @@
     <img id="fullscreen-img" class="w-full h-full object-contain bg-black" src="" alt="Fullscreen Stream">
 </div>
 <body class="bg-gray-950 text-white min-h-screen sm:p-6 p-3 font-sans">
+    <!-- Pemetaan Akses Global -->
+    {% set access = user.access if user.access is defined else {} %}
+    {% set can_mobile_control = (
+        access.update or
+        access.pesan or
+        access.kunci or
+        access.kunjungi or
+        access.matikan or
+        user.role == 'developer'
+    ) %}
     <!-- Header Control Bar -->
     <header class="flex justify-between items-center mb-4 sm:mb-6 pb-3 sm:pb-4 border-b border-gray-800 gap-3 sm:gap-4">
         <div class="min-w-0">
@@ -93,17 +103,21 @@
                     </span>
                 </div>
 
-                <!-- Menu Umum (Edit Profil) -->
+                <!-- Menu Umum (Edit Profil + Berdasarkan Access) -->
                 <div class="py-1">
                     <button onclick="openEditProfileModal()" class="w-full text-left px-4 py-2.5 sm:py-2 text-xs text-gray-300 hover:bg-indigo-600 hover:text-white flex items-center gap-2.5 transition">
                         <i data-lucide="user-cog" class="w-4 h-4 text-sky-400"></i>
                         <span>Edit Profil</span>
                     </button>
+
+                    {% if access.log_aktifitas %}
                     <a href="/logs" class="w-full block text-left px-4 py-2.5 sm:py-2 text-xs text-gray-300 hover:bg-indigo-600 hover:text-white flex items-center gap-2.5 transition">
                         <i data-lucide="scroll-text" class="w-4 h-4 text-emerald-400"></i>
                         <span>Aktivitas Log</span>
                     </a>
-                    {% if user.role == 'admin' %}
+                    {% endif %}
+
+                    {% if access.kesehatan_client %}
                     <a href="/health" class="w-full text-left px-4 py-2.5 sm:py-2 text-xs text-gray-300 hover:bg-indigo-600 hover:text-white flex items-center gap-2.5 transition">
                         <i data-lucide="server" class="w-4 h-4 text-cyan-400 shrink-0"></i>
                         <span>Kesehatan Client</span>
@@ -111,7 +125,7 @@
                     {% endif %}
                 </div>
 
-                <!-- Menu Khusus Direktur & Developer -->
+                <!-- Menu Khusus Admin -->
                 {% if user.role == 'admin' %}
                 <div class="py-1">
                     <button onclick="openRoleModal()" class="w-full text-left px-4 py-2.5 sm:py-2 text-xs text-gray-300 hover:bg-indigo-600 hover:text-white flex items-center gap-2.5 transition">
@@ -123,16 +137,17 @@
                         <i data-lucide="folder-tree" class="w-4 h-4 text-emerald-400"></i>
                         <span>Manajemen Ruangan</span>
                     </button>
+
                     <button onclick="openStaffModal()" class="w-full text-left px-4 py-2.5 sm:py-2 text-xs text-gray-300 hover:bg-indigo-600 hover:text-white flex items-center gap-2.5 transition">
                         <i data-lucide="users" class="w-4 h-4 text-indigo-400"></i>
                         <span>Manajemen Staff</span>
                     </button>
 
-                    <!-- FITUR BARU: Konfigurasi Stream (Tepat diatas Logout) -->
                     <button onclick="openStreamConfigModal()" class="w-full text-left px-4 py-2.5 sm:py-2 text-xs text-gray-300 hover:bg-indigo-600 hover:text-white flex items-center gap-2.5 transition">
                         <i data-lucide="sliders" class="w-4 h-4 text-amber-400"></i>
                         <span>Konfigurasi Stream</span>
                     </button>
+
                     <a href="/license" class="w-full text-left px-4 py-2.5 sm:py-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-2.5 transition">
                         <i data-lucide="shield-check" class="w-4 h-4"></i>
                         <span>Lisensi Watchers</span>
@@ -141,21 +156,22 @@
                 {% endif %}
 
                 <!-- Logout -->
-               <div class="py-1">
+                <div class="py-1">
                     <button onclick="handleLogout()" class="w-full text-left px-4 py-2.5 sm:py-2 text-xs text-rose-400 hover:bg-rose-600 hover:text-white flex items-center gap-2.5 transition">
                         <i data-lucide="log-out" class="w-4 h-4"></i>
                         <span>Keluar</span>
                     </button>
                 </div>
-
             </div>
         </div>
     </header>
 
-    <!-- Panel Tombol Kendali Utama (>= 640px: Flexbox Flexible Layout) -->
+    <!-- Panel Tombol Kendali Utama (PC: Flexbox Flexible Layout) -->
+    {% if can_mobile_control %}
     <section class="hidden sm:flex flex-wrap gap-3 mb-6">
 
-        <!-- 1. Pesan -->
+        <!-- 1. Pesan & Obrolan -->
+        {% if access.pesan %}
         <button onclick="openMessageModal('all', 'Semua PC')" class="flex-1 min-w-[130px] flex flex-col items-center justify-center p-3.5 bg-gray-900 hover:bg-emerald-950/40 border border-gray-800 hover:border-emerald-600/50 rounded-2xl group transition shadow-lg">
             <div class="w-10 h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-110 transition">
                 <i data-lucide="message-square" class="w-5 h-5"></i>
@@ -163,7 +179,6 @@
             <span class="text-xs font-semibold text-gray-300 group-hover:text-emerald-300">Pesan</span>
         </button>
 
-       <!-- 2. Obrolan (Multi-Chat) -->
         <button onclick="toggleFloatingChatDrawer()" id="floating-wa-chat-btn" class="relative flex-1 min-w-[130px] flex flex-col items-center justify-center p-3.5 bg-gray-900 hover:bg-blue-950/40 border border-gray-800 hover:border-blue-600/50 rounded-2xl group transition shadow-lg">
             <span id="floating-chat-total-badge" class="hidden absolute top-2.5 right-2.5 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-gray-900 animate-pulse"></span>
             <div class="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 flex items-center justify-center mb-2 group-hover:scale-110 transition">
@@ -171,8 +186,10 @@
             </div>
             <span class="text-xs font-semibold text-gray-300 group-hover:text-blue-300">Obrolan</span>
         </button>
+        {% endif %}
 
-        <!-- 2. Kunci Semua -->
+        <!-- 2. Kunci & Buka Semua -->
+        {% if access.kunci %}
         <button onclick="openLockModal('all');" class="flex-1 min-w-[130px] flex flex-col items-center justify-center p-3.5 bg-gray-900 hover:bg-yellow-950/40 border border-gray-800 hover:border-yellow-600/50 rounded-2xl group transition shadow-lg">
             <div class="w-10 h-10 rounded-xl bg-yellow-600/20 border border-yellow-500/30 text-yellow-400 flex items-center justify-center mb-2 group-hover:scale-110 transition">
                 <i data-lucide="lock" class="w-5 h-5"></i>
@@ -180,23 +197,25 @@
             <span class="text-xs font-semibold text-gray-300 group-hover:text-yellow-300">Kunci</span>
         </button>
 
-        <!-- 3. Buka Semua -->
         <button onclick="unlockScreen('all');" class="flex-1 min-w-[130px] flex flex-col items-center justify-center p-3.5 bg-gray-900 hover:bg-emerald-950/40 border border-gray-800 hover:border-emerald-600/50 rounded-2xl group transition shadow-lg">
             <div class="w-10 h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-110 transition">
                 <i data-lucide="unlock" class="w-5 h-5"></i>
             </div>
             <span class="text-xs font-semibold text-gray-300 group-hover:text-emerald-300">Buka</span>
         </button>
+        {% endif %}
 
-        <!-- 4. Kunjungi URL -->
+        <!-- 3. Kunjungi URL -->
+        {% if access.kunjungi %}
         <button onclick="openUrlModal('all', 'Semua PC')" class="flex-1 min-w-[130px] flex flex-col items-center justify-center p-3.5 bg-gray-900 hover:bg-sky-950/40 border border-gray-800 hover:border-sky-600/50 rounded-2xl group transition shadow-lg">
             <div class="w-10 h-10 rounded-xl bg-sky-600/20 border border-sky-500/30 text-sky-400 flex items-center justify-center mb-2 group-hover:scale-110 transition">
                 <i data-lucide="globe" class="w-5 h-5"></i>
             </div>
             <span class="text-xs font-semibold text-gray-300 group-hover:text-sky-300">Kunjungi</span>
         </button>
+        {% endif %}
 
-        <!-- 5. Ketik Otomatis (Khusus Developer) -->
+        <!-- 4. Ketik Otomatis (Khusus Developer) -->
         {% if user.role == 'developer' %}
         <button onclick="openMacroModal('all', 'Semua PC')" class="flex-1 min-w-[130px] flex flex-col items-center justify-center p-3.5 bg-gray-900 hover:bg-purple-950/40 border border-gray-800 hover:border-purple-600/50 rounded-2xl group transition shadow-lg">
             <div class="w-10 h-10 rounded-xl bg-purple-600/20 text-gray-200 hover:text-white flex items-center justify-center mb-2 group-hover:scale-110 transition">
@@ -206,38 +225,41 @@
         </button>
         {% endif %}
 
-        <!-- 6. Update Client (Khusus Role Admin) -->
-        {% if user.role == 'admin' %}
+        <!-- 5. Update Client -->
+        {% if access['update'] %}
         <button onclick="openOtaModal()" class="flex-1 min-w-[130px] flex flex-col items-center justify-center p-3.5 bg-gray-900 hover:bg-indigo-950/40 border border-gray-800 hover:border-indigo-600/50 rounded-2xl group transition shadow-lg">
             <div class="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center mb-2 group-hover:scale-110 transition">
                 <i data-lucide="refresh-cw" class="w-5 h-5"></i>
             </div>
             <span class="text-xs font-semibold text-gray-300 group-hover:text-indigo-300">Update</span>
-        </button>
+        </button>   
         {% endif %}
 
-        <!-- 7. Matikan Semua -->
+        <!-- 6. Matikan Semua -->
+        {% if access.matikan %}
         <button onclick="confirmShutdown('all', 'Semua PC')" class="flex-1 min-w-[130px] flex flex-col items-center justify-center p-3.5 bg-gray-900 hover:bg-rose-950/40 border border-gray-800 hover:border-rose-600/50 rounded-2xl group transition shadow-lg">
             <div class="w-10 h-10 rounded-xl bg-rose-600/20 border border-rose-500/30 text-rose-400 flex items-center justify-center mb-2 group-hover:scale-110 transition">
                 <i data-lucide="power" class="w-5 h-5"></i>
             </div>
             <span class="text-xs font-semibold text-gray-300 group-hover:text-rose-300">Matikan</span>
         </button>
+        {% endif %}
 
     </section>
+    {% endif %}
 
     <!-- Minimalist Clean Header Control Toolbar -->
     <div class="bg-gray-900/80 border border-gray-800/90 rounded-2xl p-3 sm:p-4 shadow-xl mb-6 lg:hidden">
-        <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">  
+        <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
             <!-- Sisi Kiri: Room Switcher & Live Online Count (Responsif HP & Tablet) -->
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
-                
+
                 <!-- Room Dropdown Switcher -->
                 <div class="relative w-full sm:w-auto sm:min-w-[230px] group">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-indigo-400 group-hover:text-indigo-300 transition-colors">
                         <i data-lucide="door-open" class="w-4 h-4"></i>
                     </div>
-                    <select id="room-select" onchange="switchRoom(this.value)" 
+                    <select id="room-select" onchange="switchRoom(this.value)"
                         class="w-full bg-gray-950/90 border border-gray-800 hover:border-gray-700/80 focus:border-indigo-500/80 focus:ring-1 focus:ring-indigo-500/30 rounded-xl pl-9 pr-9 py-2.5 text-xs font-bold text-gray-100 focus:outline-none transition-all appearance-none cursor-pointer shadow-inner tracking-wide">
                         {% if rooms %}
                             {% for room in rooms %}
@@ -280,13 +302,13 @@
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-500 group-focus-within:text-indigo-400 transition-colors">
                         <i data-lucide="search" class="w-3.5 h-3.5"></i>
                     </div>
-                    <input type="text" id="search-hostname-input" oninput="filterPcsByHostname(this.value)" 
-                        placeholder="Cari hostname PC..." 
+                    <input type="text" id="search-hostname-input" oninput="filterPcsByHostname(this.value)"
+                        placeholder="Cari hostname PC..."
                         class="w-full bg-gray-950/90 border border-gray-800 focus:border-indigo-500/80 focus:ring-1 focus:ring-indigo-500/40 rounded-xl pl-9 pr-3 py-2.5 text-xs text-gray-100 placeholder-gray-500 focus:outline-none transition shadow-inner">
                 </div>
 
                 <!-- Tombol Toggle Multiselect -->
-                <button id="toggle-multiselect-btn" onclick="toggleMultiSelectMode()" 
+                <button id="toggle-multiselect-btn" onclick="toggleMultiSelectMode()"
                     class="flex items-center justify-center gap-2 px-3.5 py-2.5 bg-gray-800 hover:bg-indigo-600 border border-gray-700/80 hover:border-indigo-500 text-gray-200 hover:text-white rounded-xl text-xs font-semibold transition shadow-md shrink-0 group">
                     <i data-lucide="check-circle-2" class="w-4 h-4 text-indigo-400 group-hover:text-white transition-colors"></i>
                     <span id="multiselect-btn-text" class="hidden sm:inline">Pilih Banyak PC</span>
@@ -296,7 +318,8 @@
         </div>
     </div>
 
-    <!-- Panel Tombol Kendali Utama (< 640px: Modern Command Card) -->
+    <!-- Panel Tombol Kendali Utama (Mobile: Modern Command Card) -->
+    {% if can_mobile_control %}
     <section id="mobile-control-panel" class="block sm:hidden relative overflow-hidden bg-gradient-to-b from-gray-900 via-gray-900 to-gray-950 border border-gray-800/90 rounded-2xl p-4 mb-6 shadow-xl shadow-black/40">
         <!-- Subtle Ambient Glow -->
         <div id="mobile-panel-glow" class="pointer-events-none absolute -top-12 -right-12 w-32 h-32 rounded-full bg-emerald-500/10 blur-2xl transition-colors duration-300"></div>
@@ -328,17 +351,25 @@
 
             <select id="mobile-control-action" onchange="updateMobileActionUI()"
                 class="w-full appearance-none bg-gray-950/90 hover:bg-gray-950 border border-gray-700/80 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-gray-100 text-xs font-semibold rounded-xl pl-10 pr-10 py-3 transition-all cursor-pointer shadow-inner">
-                {% if user.role == 'admin' %}
+                {% if access['update'] %}
                 <option value="ota">Update Agent</option>
                 {% endif %}
+                {% if access.pesan %}
                 <option value="message">Kirim Pesan</option>
+                {% endif %}
+                {% if access.kunci %}
                 <option value="lock">Kunci Layar</option>
                 <option value="unlock">Buka Kunci</option>
+                {% endif %}
+                {% if access.kunjungi %}
                 <option value="url">Kunjungi URL</option>
+                {% endif %}
                 {% if user.role == 'developer' %}
                 <option value="macro">Ketik Otomatis</option>
                 {% endif %}
+                {% if access.matikan %}
                 <option value="shutdown">Matikan PC</option>
+                {% endif %}
             </select>
 
             <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-400">
@@ -362,6 +393,7 @@
             <span id="mobile-exec-btn-text">Eksekusi Pesan</span>
         </button>
     </section>
+    {% endif %}
 
     <!-- Grid Kartu PC Siswa -->
     <main id="student-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
@@ -526,32 +558,47 @@
                             </button>
 
                             <div id="dropdown-{{ client.id }}" class="dropdown-menu hidden absolute bottom-full left-0 right-0 mt-1.5 bg-gray-900 border border-gray-700 rounded-xl shadow-2xl z-50 py-1.5">
+                                <!-- Fullscreen View (Default untuk semua role) -->
                                 <button onclick="openFullscreenView('{{ client.id }}', '{{ client.name }}')" class="w-full text-left px-3.5 py-2 text-xs text-gray-200 hover:bg-indigo-950/60 hover:text-indigo-300 flex items-center gap-2.5 transition">
                                     <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-indigo-400"></i> Fullscreen View
                                 </button>
+
+                                {% if access.get('edit_nama') %}
                                 <button onclick="openRenameModal('{{ client.id }}', '{{ client.name }}')" class="w-full text-left px-3.5 py-2 text-xs text-gray-200 hover:bg-yellow-950/60 hover:text-yellow-300 flex items-center gap-2.5 transition">
                                     <i data-lucide="edit-3" class="w-3.5 h-3.5 text-yellow-400"></i> Ubah Nama PC
                                 </button>
+                                {% endif %}
+
+                                {% if access.get('pesan') %}
                                 <button onclick="openMessageModal('{{ client.id }}', '{{ client.name }}')" class="w-full text-left px-3.5 py-2 text-xs text-gray-200 hover:bg-emerald-950/60 hover:text-emerald-300 flex items-center gap-2.5 transition">
                                     <i data-lucide="message-square" class="w-3.5 h-3.5 text-emerald-400"></i> Kirim Pesan
                                 </button>
-                                {% if user.role == 'admin' %}
+
                                 <!-- Buka Obrolan (Blue - konsisten dengan Panel Utama) -->
                                 <button onclick="openChatModal('{{ client.id }}', '{{ client.name }}')" class="w-full text-left px-3.5 py-2 text-xs text-gray-200 hover:bg-blue-950/60 hover:text-blue-300 flex items-center gap-2.5 transition">
                                     <i data-lucide="messages-square" class="w-3.5 h-3.5 text-blue-400"></i> Buka Obrolan
                                 </button>
+                                {% endif %}
+
+                                {% if access.get('file_explorer') %}
                                 <button onclick="openDirectoryExplorerModal('{{ client.id }}', '{{ client.name }}')" class="w-full text-left px-3.5 py-2 text-xs text-gray-200 hover:bg-cyan-950/60 hover:text-cyan-300 flex items-center gap-2.5 transition">
                                     <i data-lucide="folder-search" class="w-3.5 h-3.5 text-cyan-400"></i> File Explorer
-                                </button>                        
+                                </button>
                                 {% endif %}
+
+                                {% if access.get('kunjungi') %}
                                 <button onclick="openUrlModal('{{ client.id }}', '{{ client.name }}')" class="w-full text-left px-3.5 py-2 text-xs text-gray-200 hover:bg-sky-950/60 hover:text-sky-300 flex items-center gap-2.5 transition">
                                     <i data-lucide="globe" class="w-3.5 h-3.5 text-sky-400"></i> Kunjungi URL
                                 </button>
+                                {% endif %}
+
                                 {% if user.role == 'developer' %}
                                 <button onclick="openMacroModal('{{ client.id }}', '{{ client.name }}')" class="hidden w-full text-left px-3.5 py-2 text-xs text-gray-200 hover:bg-indigo-600 hover:text-white flex items-center gap-2.5 transition">
                                     <i data-lucide="keyboard" class="w-3.5 h-3.5 text-purple-400"></i> Ketik Otomatis
                                 </button>
                                 {% endif %}
+
+                                {% if access.get('kunci') %}
                                 <div class="border-t border-gray-800 my-1"></div>
                                 <button onclick="openLockModal('{{ client.id }}')" class="w-full text-left px-3.5 py-2 text-xs text-gray-200 hover:bg-yellow-600 hover:text-white flex items-center gap-2.5 transition">
                                     <i data-lucide="lock" class="w-3.5 h-3.5 text-yellow-400"></i> Kunci Layar
@@ -559,10 +606,14 @@
                                 <button onclick="unlockScreen('{{ client.id }}')" class="w-full text-left px-3.5 py-2 text-xs text-gray-200 hover:bg-emerald-600 hover:text-white flex items-center gap-2.5 transition">
                                     <i data-lucide="unlock" class="w-3.5 h-3.5 text-emerald-400"></i> Buka Kunci
                                 </button>
+                                {% endif %}
+
+                                {% if access.get('matikan') %}
                                 <div class="border-t border-gray-800 my-1"></div>
                                 <button onclick="confirmShutdown('{{ client.id }}', '{{ client.name }}')" class="w-full text-xs text-left px-3.5 py-2 text-rose-300 hover:bg-rose-600 hover:text-white flex items-center gap-2.5 transition">
                                     <i data-lucide="power" class="w-3.5 h-3.5 text-rose-400"></i> Matikan PC
                                 </button>
+                                {% endif %}
                             </div>
                         </div>
                     </div>
