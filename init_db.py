@@ -32,7 +32,6 @@ def init_db():
                 access TEXT DEFAULT '{}'
             )
         """)
-        _ensure_column(cursor, "roles", "access", "TEXT DEFAULT '{}'")
         cursor.execute(
             "INSERT OR IGNORE INTO roles (id, name, access) VALUES (1, 'admin', ?)",
             (full_access_json,),
@@ -54,7 +53,6 @@ def init_db():
                 FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE RESTRICT ON UPDATE CASCADE
             )
         """)
-        _drop_column_if_exists(cursor, "users", "access")
 
         # 4. Tabel stream_settings
         cursor.execute("""
